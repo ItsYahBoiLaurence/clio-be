@@ -43,7 +43,7 @@ These observations do not select permanent tooling or settle any open design.
 
 | Checklist topic | Status | Decision |
 | --- | --- | --- |
-| 01 - User authentication | Partial | Internal users only; Clerk and invite-only admission selected. Sign-in methods and integration details remain open. |
+| 01 - User authentication | Partial | Clerk, invite-only admission, explicit route/router protection, and expiry-based verification selected and implemented. Sign-in methods and administration remain open. |
 | 02-13 - Remaining ingestion MVP decisions | Open | See checklist; no selections approved. |
 | 14-15 - Fathom integration | Open | Requires verification of current official documentation. |
 | 16-22 - Processing and delivery | Open / later stage | Deferred from ingestion implementation. |
@@ -55,18 +55,23 @@ accepted choice is replaced. Keep the reason and replacement reference for histo
 
 ## ADR 01 - Internal authentication with Clerk
 
-- **Status:** Partial. Audience, provider, and invite-only admission accepted;
-  remaining design open.
+- **Status:** Partial. Audience, provider, invite-only admission, explicit route
+  protection, and expiry-based verification accepted. API authentication is
+  implemented; sign-in and administration choices remain open.
 - **Date:** 2026-12-15.
 - **Context:** Clio is for internal users and needs authentication across the
   planned React frontend and FastAPI backend.
 - **Decision:** Use Clerk for authentication with its Invite-only access mode.
   Invite internal users only; public self-service signup is not allowed.
+  Selected endpoints and routers require Clerk Bearer session authentication via
+  a shared FastAPI dependency. User chose standard verification: revoked sessions'
+  existing tokens remain usable until expiry. Implementation retains the SDK's
+  five-second clock tolerance.
 - **Rationale:** Explicit user preference. No provider comparison or cost/feature
   approval is implied.
-- **Consequences:** Future implementation must configure Clerk's Invite-only
-  access mode and integrate Clerk with the frontend and backend. Invitation
-  management and the sign-in experience still need to be defined.
+- **Consequences:** Operators must configure Clerk's Invite-only access mode.
+  Backend verification and frontend Clerk sign-in integration are implemented;
+  enabled sign-in methods and invitation management still need to be defined.
   Choosing Clerk alone does not define permission to read or modify submissions;
   authorization and ownership remain ADR 02.
 - **Options considered:** Clerk selected directly by the user. Invite-only access
@@ -76,19 +81,37 @@ accepted choice is replaced. Keep the reason and replacement reference for histo
 - **Open questions:**
   - Which sign-in methods are enabled, and is MFA required?
   - Who manages invitations, and through which administrative workflow?
-  - How does FastAPI verify Clerk identity, and what frontend token/cookie flow
-    and environment configuration will be used?
-  - What session lifetime and access-removal behavior are required?
-  - How will local development and test identities work?
+  - What overall session lifetime should be configured in Clerk?
 - **Evidence:** User: "The users will just be internals. I want to use clerk for
   the authentication part." Then: "Sure, invite-only" in response to the
   invitation-only versus company-domain admission choice.
+  User then selected explicit protection of selected endpoints/routers and
+  expiry-based verification, and requested implementation of the authentication
+  plan. See [API authentication](authentication.md) for setup, environment
+  configuration, testing, and dependency usage. Local tests use generated signing
+  keys; real smoke testing requires an invited Clerk development account.
+- **Integration implementation (2026-12-15):** User requested the CORS fix and
+  frontend/backend Clerk login plus `/auth/me` integration. Exact-origin CORS now
+  permits GET and Authorization/Content-Type headers without cookie credentials.
+  It defaults to the validated `CLERK_AUTHORIZED_PARTIES` list, with an optional
+  independent `CORS_ALLOWED_ORIGINS` override. The frontend pins its local origin
+  to `http://127.0.0.1:5173`. `/auth/me` publishes `CurrentUserResponse` with a
+  required `user_id` string, validated by the frontend. Isolated tests, live
+  preflight/401 checks, and browser sign-in rendering passed; a real invited-user
+  authenticated request remains to be verified. These are implementation choices
+  for the requested integration, not selections of production origins or roles.
+- **Local-origin follow-up (2026-12-15):** The user reported preflight 400s while
+  running both apps with the parent `npm run dev`. The running API accepted
+  `127.0.0.1:5173` and rejected `localhost:5173` as an unlisted origin. The local
+  environment and example now list both addresses for CORS and Clerk token
+  validation. Both pass live preflight and an isolated signed-token regression;
+  untrusted origins remain rejected. No production-origin policy changed.
 - **Official documentation checked on 2026-12-15:**
   [Restricting access](https://clerk.com/docs/guides/secure/restricting-access) and
   [Inviting users](https://clerk.com/docs/guides/users/inviting).
   Clerk documents Invite-only mode and domain allowlisting as different admission
   mechanisms. Invite-only admission does not select a sign-in method; actual
-  Clerk configuration has not been performed during this documentation work.
+  Clerk Dashboard configuration has not been performed by this implementation.
 
 ## Decision entry template
 

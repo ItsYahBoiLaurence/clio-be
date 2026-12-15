@@ -1,5 +1,11 @@
 # Clio backend guidance
 
+For shared product context and work across both apps, read
+[the workspace guidance](../AGENTS.md) once per task when available, then follow
+the backend-specific instructions below. Paths in that guide are relative to
+the parent `clio` directory. If the parent guide or sibling frontend is unavailable,
+request the missing context/access when the task requires it.
+
 Read this file before backend work. Inspect the existing implementation and read
 `docs/architecture-decisions.md` if it exists. Preserve existing instructions and
 work. Implement application features only when requested.
@@ -11,10 +17,12 @@ work. Implement application features only when requested.
 - Clio is an internal application that collects documents and meeting recordings
   and eventually generates minutes of meeting (MoM), decisions, action items, and
   references to original media.
-- The backend uses Python and FastAPI. The planned frontend uses React. Users are
+- The backend uses Python and FastAPI. The frontend uses React. Users are
   internal only, Clerk is the confirmed authentication provider, and access is
-  invite-only using Clerk's Invite-only access mode. Sign-in methods,
-  session/token integration, and backend authorization remain open; see ADR 01 in
+  invite-only using Clerk's Invite-only access mode. Selected endpoints/routers
+  use the `require_auth` dependency with Clerk Bearer session tokens; `/health`
+  stays public. See `docs/authentication.md`. Sign-in methods and resource
+  authorization remain open; see ADR 01 in
   `docs/architecture-decisions.md`.
 - The immediate MVP receives files and recording information through API entry
   points. Parsing, transcription, AI generation, Google Drive delivery, and Slack
@@ -67,6 +75,20 @@ recordings. It saves generated documents to a Google Drive folder selected by AI
 and shares meeting minutes and action items in Slack. Automatic publishing versus
 review/editing before publishing remains undecided.
 
+## Current frontend integration
+
+`GET /auth/me` returns a validated `CurrentUserResponse` containing `user_id`;
+`/health` remains public. CORS allows exact configured origins, GET, and
+Authorization/Content-Type headers, with unauthenticated OPTIONS preflight and
+cookie credentials disabled. `CORS_ALLOWED_ORIGINS` optionally supplies a separate
+JSON origin list; otherwise CORS uses `CLERK_AUTHORIZED_PARTIES`. These remain
+separate checks. The local frontend runs at `http://127.0.0.1:5173` with a strict
+port. The local environment and example also explicitly allow
+`http://localhost:5173` for CORS and Clerk token origins. See
+`docs/authentication.md`; extend the method/header policy when adding
+operations that need it. Application construction is import-safe; settings load
+when the middleware stack starts and are validated during startup.
+
 ## Implementation recommendations
 
 These are development recommendations, not approved technology selections.
@@ -89,8 +111,9 @@ Keep these open until explicitly resolved and recorded:
 - Database and ORM; Python dependency/environment tooling; hosting and deployment.
 - S3 or alternative storage provider; recording-link format; recording access
   permissions and retention.
-- Clerk sign-in methods, session/token integration, and backend authorization
-  (provider and invite-only admission selected; remaining design is open).
+- Clerk sign-in methods, MFA, session duration, invitation administration, and
+  resource authorization. API authentication uses explicit dependencies and
+  expiry-based token verification with five seconds of clock tolerance.
 - Uploading through FastAPI versus directly to object storage; individual document
   uploads before final submission versus a combined multipart request.
 - Processing workers, queues, and retry mechanisms.
