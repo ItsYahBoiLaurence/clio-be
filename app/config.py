@@ -12,6 +12,20 @@ class Settings(BaseSettings):
     clerk_issuer_url: str
     clerk_authorized_parties: Annotated[list[str], Field(min_length=1)]
     cors_allowed_origins: Annotated[list[str], Field(min_length=1)] | None = None
+    database_url: SecretStr | None = None
+    b2_endpoint_url: str | None = None
+    b2_region: str | None = None
+    b2_bucket: str | None = None
+    b2_key_id: SecretStr | None = None
+    b2_application_key: SecretStr | None = None
+    b2_prefix: str = "clio/"
+    upload_part_bytes: int = Field(default=16_777_216, ge=5_242_880, le=104_857_600)
+    document_max_bytes: int = Field(default=100_000_000, gt=0)
+    document_max_files: int = Field(default=20, ge=1, le=100)
+    document_total_bytes: int = Field(default=2_000_000_000, gt=0)
+    video_max_bytes: int = Field(default=2_000_000_000, gt=0)
+    video_max_files: int = Field(default=5, ge=1, le=100)
+    video_total_bytes: int = Field(default=10_000_000_000, gt=0)
 
     @field_validator("clerk_secret_key")
     @classmethod

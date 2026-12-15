@@ -113,6 +113,19 @@ accepted choice is replaced. Keep the reason and replacement reference for histo
   mechanisms. Invite-only admission does not select a sign-in method; actual
   Clerk Dashboard configuration has not been performed by this implementation.
 
+## Upload infrastructure repair (2026-12-15)
+
+Source: user-approved fix plan for upload 503 responses. Read-only diagnosis
+confirmed an unsupported `pgbouncer=true` database option, a missing submission
+table, configuration targeting nonexistent bucket `clio` instead of the existing
+`clio-bucket`, and no S3 bucket CORS rule. The local configuration is corrected,
+psycopg automatic prepared statements are disabled for the existing Supabase
+transaction pooler, the additive schema setup is applied, and a PUT/Content-Type
+CORS rule permits the two existing local frontend origins. Other access rules
+and infrastructure selections are unchanged. Sanitized infrastructure logging
+preserves the existing HTTP response contract. See `uploads.md` for setup and
+verification; live Clerk browser authentication remains a separate smoke check.
+
 ## Decision entry template
 
 For each discussed topic, add an entry with these fields:

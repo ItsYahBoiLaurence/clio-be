@@ -14,6 +14,6 @@ class ConfiguredCORSMiddleware(CORSMiddleware):
                            if settings.cors_allowed_origins is not None
                            else settings.clerk_authorized_parties),
             allow_credentials=False,
-            allow_methods=["GET"],
-            allow_headers=["Authorization", "Content-Type"],
+            allow_methods=["GET", "POST"],
+            allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
         )

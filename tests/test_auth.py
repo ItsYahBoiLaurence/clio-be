@@ -24,6 +24,10 @@ class AuthTests(unittest.TestCase):
         cls.jwk.update(kid="test-key", alg="RS256")
 
     def setUp(self):
+        # Never run maintenance against the developer's configured database/bucket.
+        self.cleanup = patch("app.main.cleanup_expired")
+        self.cleanup.start()
+        self.addCleanup(self.cleanup.stop)
         self.env = patch.dict(os.environ, {
             "CLERK_SECRET_KEY": "sk_test_fake",
             "CLERK_ISSUER_URL": "https://test.clerk.accounts.dev",

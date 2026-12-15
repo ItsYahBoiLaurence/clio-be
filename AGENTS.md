@@ -77,9 +77,16 @@ review/editing before publishing remains undecided.
 
 ## Current frontend integration
 
+Upload integration update (2026-12-15): document/video forms consume the existing
+submission endpoints in `app/uploads.py`, with direct signed multipart uploads
+to B2 and backend-confirmed Saved receipts. PostgreSQL metadata and the existing
+`clio-bucket` are the current implementation, rather than new provider selections.
+See `docs/uploads.md` for schema setup, pooler settings, bucket CORS, and 503
+diagnostics. The earlier open-contract notes predate this implementation.
+
 `GET /auth/me` returns a validated `CurrentUserResponse` containing `user_id`;
-`/health` remains public. CORS allows exact configured origins, GET, and
-Authorization/Content-Type headers, with unauthenticated OPTIONS preflight and
+`/health` remains public. CORS allows exact configured origins, GET/POST, and
+Authorization/Content-Type/Idempotency-Key headers, with unauthenticated OPTIONS preflight and
 cookie credentials disabled. `CORS_ALLOWED_ORIGINS` optionally supplies a separate
 JSON origin list; otherwise CORS uses `CLERK_AUTHORIZED_PARTIES`. These remain
 separate checks. The local frontend runs at `http://127.0.0.1:5173` with a strict
