@@ -59,6 +59,13 @@ Clerk signing-key outages retain their existing authentication-service 503.
 
 ## Regression checks
 
+The frontend now exposes personal recent uploads with `scope=mine`, 25-entry
+offset pagination, and original downloads through the existing file-access
+endpoint. No schema or endpoint changes were necessary. `tests/test_history.py`
+verifies owner filtering, ordering, pagination, and Saved-only download access
+against an isolated in-memory database with mocked storage. It does not change
+the existing broader read authorization policy.
+
 Run `venv\Scripts\python.exe -m unittest discover -s tests -v`. All tests mock
 external infrastructure, and authentication tests mock background cleanup so
 they never run maintenance against the developer's database or bucket.

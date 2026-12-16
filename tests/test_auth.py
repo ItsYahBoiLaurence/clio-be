@@ -29,6 +29,7 @@ class AuthTests(unittest.TestCase):
         self.cleanup.start()
         self.addCleanup(self.cleanup.stop)
         self.env = patch.dict(os.environ, {
+            "TRANSCRIPTION_ENABLED": "false",
             "CLERK_SECRET_KEY": "sk_test_fake",
             "CLERK_ISSUER_URL": "https://test.clerk.accounts.dev",
             "CLERK_AUTHORIZED_PARTIES": '["http://localhost:3000"]',

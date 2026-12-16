@@ -12,6 +12,7 @@ from app.config import get_settings
 from app.cors import ConfiguredCORSMiddleware
 from app.diagnostics import log_infrastructure_error
 from app.uploads import router, cleanup_expired
+from app.processing import router as processing_router
 
 
 async def maintain_uploads():
@@ -27,9 +28,16 @@ async def maintain_uploads():
 async def lifespan(app: FastAPI):
     settings = get_settings()
     task = asyncio.create_task(maintain_uploads()) if all((settings.database_url, settings.b2_bucket, settings.b2_endpoint_url, settings.b2_region, settings.b2_key_id, settings.b2_application_key)) else None
+    dispatcher = asyncio.create_task(dispatch_jobs()) if settings.transcription_enabled and settings.database_url else None
     try:
         yield
     finally:
+        if dispatcher:
+            dispatcher.cancel()
+            try:
+                await dispatcher
+            except asyncio.CancelledError:
+                pass
         if task:
             task.cancel()
             try:
@@ -42,6 +50,16 @@ class CurrentUserResponse(BaseModel):
     user_id: str
 
 
+async def dispatch_jobs():
+    from app.dispatch import dispatch_once
+    while True:
+        try:
+            await asyncio.to_thread(dispatch_once)
+        except Exception as exc:
+            log_infrastructure_error("job_dispatch", exc)
+        await asyncio.sleep(5)
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="Clio API",
@@ -50,6 +68,7 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(ConfiguredCORSMiddleware)
     app.include_router(router)
+    app.include_router(processing_router)
 
     async def infrastructure_unavailable(request, exc):
         route = request.scope.get("route")

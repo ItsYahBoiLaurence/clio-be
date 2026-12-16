@@ -128,6 +128,34 @@ verification; live Clerk browser authentication remains a separate smoke check.
 
 ## Decision entry template
 
+## Recording processing foundation (2026-12-16)
+
+Compose/Celery follow-up: user explicitly selected a Redis-backed worker with
+PostgreSQL recovery, and automatic processing of upcoming uploads only. FastAPI
+now publishes run IDs from a durable outbox; Celery consumes them using specific
+run claims and existing leases/checkpoints. Recovery stays in the API dispatch
+loop. Existing Saved submissions are never automatically backfilled. Compose
+starts Redis/API/worker after an additive initializer. See docs/docker.md.
+Celery requires python-dateutil 2.9.0.post0, replacing the previously installed
+unlisted 4.0.0; dependency pins record this compatibility constraint.
+
+OpenRouter implementation follow-up: the supplied coworker sample establishes
+OpenRouter's transcription endpoint and `microsoft/mai-transcribe-2.5`. The adapter
+now supports English/Filipino autodetection, clean/verbatim, optional vocabulary,
+timed segments/words and speaker labels. New chunk default is 300 seconds. Real
+synthetic English provider smoke and real FFmpeg chunk extraction passed. Processing
+remains disabled pending representative recordings and authenticated browser checks.
+No database migration was needed for this adapter.
+
+User approved the phase-one plan: automatic transcription after Saved, separate
+local Python worker, long-recording chunking, timestamps and chunk-scoped speakers,
+Recent Uploads controls, all-authenticated transcript reads and uploader-only
+start/retry. Older Saved videos are opt-in. PostgreSQL durable runs, leases and
+private B2 transcript artifacts are implemented. MAI provider adapter specification
+is explicitly deferred until the coworker's endpoint and sample request are known.
+Automatic processing remains disabled. See [transcription](transcription.md) for
+setup, architecture, API contract and verification limits. MoM/Drive remain later.
+
 For each discussed topic, add an entry with these fields:
 
 - **Checklist ID and title:**

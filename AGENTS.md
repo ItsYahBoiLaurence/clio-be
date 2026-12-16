@@ -77,6 +77,12 @@ review/editing before publishing remains undecided.
 
 ## Current frontend integration
 
+Compose update (2026-12-16): preferred backend startup is `docker compose up --build`.
+Redis dispatches Celery jobs; PostgreSQL remains authoritative for recovery and
+checkpoints. Local transcription is enabled for upcoming Saved transitions;
+existing dummy submissions are excluded from automatic processing. See
+docs/docker.md. Prior standalone polling-worker instructions are superseded.
+
 Upload integration update (2026-12-15): document/video forms consume the existing
 submission endpoints in `app/uploads.py`, with direct signed multipart uploads
 to B2 and backend-confirmed Saved receipts. PostgreSQL metadata and the existing
@@ -112,6 +118,17 @@ These are development recommendations, not approved technology selections.
   suggestions or existing dependencies into user-approved architectural choices.
 
 ## Unresolved decisions
+
+OpenRouter adapter update (2026-12-16): `app.providers.openrouter_mai` is implemented;
+FFmpeg/ffprobe are installed. Real short synthetic English transcription passed.
+Processing remains disabled pending representative Filipino/mixed-language quality
+and authenticated browser checks. See `docs/transcription.md` and `.env.example`.
+
+Processing foundation update (2026-12-16): the approved transcription plan now
+has PostgreSQL durable runs, a separate local worker, chunk checkpoints, and
+private transcript artifacts. MAI provider adapter verification and FFmpeg setup
+remain prerequisites; automatic transcription is disabled. See
+`docs/transcription.md` for current decisions, contracts and verification limits.
 
 Keep these open until explicitly resolved and recorded:
 

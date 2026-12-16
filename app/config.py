@@ -1,5 +1,5 @@
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -19,6 +19,13 @@ class Settings(BaseSettings):
     b2_key_id: SecretStr | None = None
     b2_application_key: SecretStr | None = None
     b2_prefix: str = "clio/"
+    transcription_enabled: bool = False
+    redis_url: SecretStr = SecretStr("redis://localhost:6379/0")
+    transcription_adapter: str | None = None
+    transcription_chunk_seconds: int = Field(default=300, ge=30, le=600)
+    openrouter_api_key: SecretStr | None = None
+    transcription_style: Literal["clean", "verbatim"] = "clean"
+    transcription_phrases: list[str] = Field(default_factory=list, max_length=10000)
     upload_part_bytes: int = Field(default=16_777_216, ge=5_242_880, le=104_857_600)
     document_max_bytes: int = Field(default=100_000_000, gt=0)
     document_max_files: int = Field(default=20, ge=1, le=100)

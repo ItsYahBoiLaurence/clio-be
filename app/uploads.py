@@ -254,8 +254,12 @@ def complete(sid: str, fid: str, user: CurrentUser):
             if not verify_file(s3, f, s.b2_bucket):
                 raise HTTPException(503, "Storage confirmation is not available yet; retry confirmation")
         status = "Saved" if all(x["stored"] for x in row["payload"]["files"]) else "Uploading"
+        newly_saved = status == "Saved" and row["status"] != "Saved"
         persist(conn, row, status)
         row["status"] = status
+        if newly_saved and get_settings().transcription_enabled:
+            from app.processing import enqueue
+            enqueue(conn, row)
         return public(row)
 
 
@@ -324,8 +328,9 @@ def cleanup_expired(at=None):
 
 
 def migrate():
+    from app import processing  # Register additive processing tables.
     # Initial additive migration, safe to repeat; never drops or alters unrelated tables.
-    metadata.create_all(engine())
+    processing.runs.metadata.create_all(engine())
 
 
 @router.get("/upload-policy")
