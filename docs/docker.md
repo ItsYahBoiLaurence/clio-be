@@ -1,5 +1,11 @@
 # Backend development with Docker Compose
 
+Optional webhook delivery uses the API's independent dispatch loop and PostgreSQL;
+no additional container or broker is needed. The initializer also registers the
+additive webhook tables. Disabled by default; configure the same encryption key,
+enable flag and callback-host allowlist in API/worker environments before use.
+See [webhook setup](webhooks.md).
+
 From `clio-be`, run `docker compose up --build`. From the shared workspace,
 `npm run dev` runs Vite plus the same Compose backend. Docker Desktop must use
 Linux containers. The API is available at http://localhost:8000 and /health.

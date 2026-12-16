@@ -1,5 +1,10 @@
 # Recording transcription foundation
 
+Optional transcript-ready broadcasts are implemented separately from Celery job
+dispatch. With webhooks enabled, final Ready atomically records an event and
+per-subscriber deliveries after artifact storage. They contain application IDs,
+not transcripts or download permission. See [webhooks](webhooks.md).
+
 Compose update (2026-12-16): use `docker compose up --build` for FastAPI, Redis
 and a Celery worker with PostgreSQL outbox/checkpoint recovery. Local upcoming
 uploads now have transcription enabled; existing Saved dummy videos are excluded

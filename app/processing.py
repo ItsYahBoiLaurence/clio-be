@@ -146,3 +146,7 @@ def checkpoint(run, **values):
         changed = conn.execute(update(runs).where(runs.c.id == run["id"], runs.c.token == run["token"], runs.c.status == "Processing", runs.c.lease_until > uploads.now()).values(updated_at=uploads.now(), **values))
         if changed.rowcount != 1:
             raise RuntimeError("Processing lease lost")
+        if values.get("status") == "Ready":
+            from app.webhooks import record_ready
+            completed = conn.execute(select(runs).where(runs.c.id == run["id"])).mappings().one()
+            record_ready(conn, completed)

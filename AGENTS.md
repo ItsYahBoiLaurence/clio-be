@@ -1,5 +1,22 @@
 # Clio backend guidance
 
+Integration read update (2026-12-16): `/integrations/transcripts/{transcript_id}`
+and `/access` support subscription-scoped hashed API keys. Owner-controlled keys
+read only assigned Ready transcripts, independently of dispatch enablement.
+Initializer adds clio_transcript_read_keys. See `docs/integration-transcripts.md`.
+
+Callback readiness update (2026-12-16): registration/reactivation no longer resolve
+DNS or contact receivers. URL/allowlist and prohibited-literal-IP checks remain;
+public DNS validation and IP pinning run on every delivery. Missing DNS is retryable
+and exposed as a sanitized delivery error. See `docs/webhooks.md`.
+
+Webhook integration update (2026-12-16): owner-managed Clerk-authenticated
+`/webhooks/subscriptions` APIs and durable app-wide `clio.transcript.ready.v1`
+broadcasts are implemented, disabled by default. Final Ready commits the event and
+per-subscriber deliveries atomically; the API dispatches signed HTTPS callbacks
+independently of Celery. See `docs/webhooks.md` for activation, hostname allowlist,
+encryption key and delivery/retry contracts. No Zeto/Drive/MoM code is included.
+
 For shared product context and work across both apps, read
 [the workspace guidance](../AGENTS.md) once per task when available, then follow
 the backend-specific instructions below. Paths in that guide are relative to

@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,6 +20,29 @@ class Settings(BaseSettings):
     b2_application_key: SecretStr | None = None
     b2_prefix: str = "clio/"
     transcription_enabled: bool = False
+    webhooks_enabled: bool = False
+    webhook_encryption_key: SecretStr | None = None
+    webhook_allowed_hosts: list[str] = Field(default_factory=list)
+    webhook_timeout_seconds: int = Field(default=10, ge=1, le=30)
+    webhook_max_attempts: int = Field(default=5, ge=1, le=20)
+
+    @model_validator(mode="after")
+    def validate_webhooks(self):
+        from cryptography.fernet import Fernet
+        from urllib.parse import urlsplit
+
+        for host in self.webhook_allowed_hosts:
+            parsed = urlsplit("https://" + host)
+            if not host or parsed.hostname != host or parsed.netloc != host or parsed.path or "*" in host:
+                raise ValueError("Webhook hosts must be lowercase exact hostnames without ports")
+        if self.webhooks_enabled:
+            if not self.webhook_encryption_key or not self.webhook_allowed_hosts:
+                raise ValueError("Enabled webhooks require an encryption key and allowed hosts")
+            try:
+                Fernet(self.webhook_encryption_key.get_secret_value().encode())
+            except (ValueError, TypeError):
+                raise ValueError("Webhook encryption key must be a Fernet key") from None
+        return self
     redis_url: SecretStr = SecretStr("redis://localhost:6379/0")
     transcription_adapter: str | None = None
     transcription_chunk_seconds: int = Field(default=300, ge=30, le=600)

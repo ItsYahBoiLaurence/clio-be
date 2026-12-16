@@ -329,6 +329,8 @@ def cleanup_expired(at=None):
 
 def migrate():
     from app import processing  # Register additive processing tables.
+    from app import webhooks  # Register additive webhook tables.
+    from app import integration_transcripts  # Register additive read-key table.
     # Initial additive migration, safe to repeat; never drops or alters unrelated tables.
     processing.runs.metadata.create_all(engine())
 

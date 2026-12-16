@@ -30,6 +30,7 @@ class AuthTests(unittest.TestCase):
         self.addCleanup(self.cleanup.stop)
         self.env = patch.dict(os.environ, {
             "TRANSCRIPTION_ENABLED": "false",
+            "WEBHOOKS_ENABLED": "false",
             "CLERK_SECRET_KEY": "sk_test_fake",
             "CLERK_ISSUER_URL": "https://test.clerk.accounts.dev",
             "CLERK_AUTHORIZED_PARTIES": '["http://localhost:3000"]',
@@ -96,7 +97,7 @@ class AuthTests(unittest.TestCase):
     def test_cors_preflight_rejects_untrusted_origins_methods_and_headers(self):
         for changes in (
             {"Origin": "https://untrusted.example"},
-            {"Access-Control-Request-Method": "DELETE"},
+            {"Access-Control-Request-Method": "PUT"},
             {"Access-Control-Request-Headers": "X-Unapproved-Header"},
         ):
             headers = {

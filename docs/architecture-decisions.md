@@ -1,5 +1,57 @@
 # Clio architecture decision record
 
+## Scoped integration transcript retrieval (2026-12-16)
+
+Accepted through the user's approved retrieval plan and implementation request:
+dedicated per-subscription read-only API keys, independent from signing secrets and
+Clerk sessions, authorize only persisted event assignments. Serve stored final JSON
+and 300-second JSON/TXT signed links by run UUID. Store key hashes; show plaintext
+once. Rotation/revocation and subscription disabling invalidate keys; reactivation
+requires a new key. Reads work independently of global delivery activation. One
+additive credential table; no new environment secrets, original access or Zeto code.
+See `integration-transcripts.md` for API and issued-link revocation limits.
+
+## Register future callback hostnames (2026-12-16)
+
+Accepted by the user's registration-before-DNS plan and implementation request:
+creation/reactivation validate URL syntax and the allowlist, without DNS or HTTP.
+Prohibited IP literals remain rejected. Every outbound attempt still resolves DNS,
+rejects prohibited addresses, pins the validated IP and verifies TLS. Missing DNS,
+no address records and timeouts are retryable under the existing attempt limit,
+with a sanitized DNS error visible in delivery history. No schema change; activation,
+ownership, signing and secret handling remain unchanged. This supersedes the earlier
+requirement to resolve DNS during registration. See `webhooks.md`.
+
+## Webhook management UI support (2026-12-16)
+
+Accepted as part of the approved UI plan: authenticated `/webhooks/options` can be
+read while disabled and exposes only enabled/event_types/allowed_hosts. Paginated
+subscription/delivery responses add has_more; delivery entries include their event
+envelope. DELETE is permitted in exact-origin CORS. Ownership, encryption, delivery
+and activation semantics are unchanged. These are additive API changes with no
+schema migration. Existing uncommitted webhook work is preserved. See `webhooks.md`.
+
+## Transcript-ready webhook registration (2026-12-16)
+
+- Status: Accepted; implementation ships disabled pending configuration and real
+  invited-user callback verification.
+- Source: user approved the revised Clio-only webhook plan and requested implementation.
+- Decision: signed-in users register/manage only their own app-wide subscriptions;
+  notify all matching active subscribers using signed JSON POST after final Ready.
+  Use processing run IDs as transcript IDs. One durable event and recipient snapshot
+  commit with Ready under the worker lease; independent deliveries use PostgreSQL
+  leases, bounded HTTP, retries and owner-requested replay with stable event IDs.
+- Security: exact callback-host allowlist, public-IP validation on every request,
+  pinned network destination with verified TLS hostname, no redirects/proxies,
+  per-subscription Standard Webhooks signing secrets encrypted with a backend
+  Fernet key. Subscription ownership does not filter events by uploader.
+- Scope: registration/delivery API only; no frontend management UI, Zeto receiver,
+  machine transcript retrieval, Drive filing or MoM generation. Older discussion
+  of a Zeto receiver is superseded for this implementation.
+- Operations: additive tables, disabled default, no historical backfill, preserved
+  encryption key and failure inspection through owner-scoped APIs. See
+  [webhook setup and contract](webhooks.md).
+
 ## Purpose and status
 
 Use this file as the running source of architectural decisions alongside
