@@ -82,26 +82,39 @@ def public_address(address):
     return ip.is_global and not ip.is_multicast and not ip.is_reserved
 
 
+def local_testing_host(host):
+    if host in {"localhost", "host.docker.internal"}:
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def destination(url, resolve=True):
-    """Validate syntax on registration; resolve and pin public IPs on delivery."""
+    """Validate syntax on registration; resolve and pin destinations on delivery."""
     p = urlsplit(url)
-    if (len(url) > 2048 or p.scheme != "https" or not p.hostname
-            or p.hostname not in uploads.get_settings().webhook_allowed_hosts
+    settings = uploads.get_settings()
+    local = settings.webhook_testing and local_testing_host(p.hostname)
+    if (len(url) > 2048 or not p.hostname
+            or p.hostname not in settings.webhook_allowed_hosts
             or p.username is not None or p.password is not None or p.fragment
-            or p.port not in (None, 443) or any(ord(c) <= 32 or ord(c) == 127 for c in url)):
-        raise ValueError("Callback must use an allowed HTTPS host on port 443")
+            or any(ord(c) <= 32 or ord(c) == 127 for c in url)
+            or (local and (p.scheme not in {"http", "https"} or p.port == 0))
+            or (not local and (p.scheme != "https" or p.port not in (None, 443)))):
+        raise ValueError("Callback URL does not match the configured destination policy")
     try:
         literal = ipaddress.ip_address(p.hostname)
     except ValueError:
         literal = None
-    if literal is not None and not public_address(str(literal)):
+    if not local and literal is not None and not public_address(str(literal)):
         raise ValueError("Callback must use a public address")
     if not resolve:
         return p, None
-    addresses = resolve_addresses(p.hostname)
+    addresses = {"127.0.0.1"} if local and p.hostname == "localhost" else resolve_addresses(p.hostname)
     if not addresses:
         raise CallbackDNSUnavailable("Callback hostname could not be resolved")
-    if any(not public_address(a) for a in addresses):
+    if not local and any(not public_address(a) for a in addresses):
         raise ValueError("Callback must resolve only to public addresses")
     return p, sorted(addresses)[0]
 
@@ -148,7 +161,7 @@ def public(row):
 @router.get("/options")
 def options(user: CurrentUser):
     settings = uploads.get_settings()
-    return {"enabled": settings.webhooks_enabled, "event_types": [EVENT_TYPE], "allowed_hosts": settings.webhook_allowed_hosts}
+    return {"enabled": settings.webhooks_enabled, "testing": settings.webhook_testing, "event_types": [EVENT_TYPE], "allowed_hosts": settings.webhook_allowed_hosts}
 
 
 @router.post("/subscriptions", status_code=201)
@@ -160,7 +173,7 @@ def register(body: Registration, user: CurrentUser, response: Response):
     try:
         destination(body.callback_url, resolve=False)
     except ValueError:
-        raise HTTPException(422, "Callback URL must use an allowed public HTTPS destination on port 443") from None
+        raise HTTPException(422, "Callback URL must match the allowed host and configured HTTP/HTTPS port policy") from None
     # Serialize registration by owner using a PostgreSQL transaction advisory lock.
     with uploads.engine().begin() as conn:
         if conn.dialect.name == "postgresql":
@@ -254,9 +267,12 @@ def send(url, secret, payload):
     deadline = time.monotonic() + uploads.get_settings().webhook_timeout_seconds
     parsed, address = destination(url)
     body, headers = signed_headers(secret, payload)
-    connection = http.client.HTTPSConnection(parsed.hostname, timeout=uploads.get_settings().webhook_timeout_seconds, context=ssl.create_default_context())
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    kwargs = {"context": ssl.create_default_context()} if parsed.scheme == "https" else {}
+    factory = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
+    connection = factory(parsed.hostname, port=port, timeout=uploads.get_settings().webhook_timeout_seconds, **kwargs)
     # Pin the vetted destination while retaining hostname verification and TLS SNI.
-    connection._create_connection = lambda target, timeout, source_address: socket.create_connection((address, 443), timeout, source_address)
+    connection._create_connection = lambda target, timeout, source_address: socket.create_connection((address, port), timeout, source_address)
     def expire():
         if connection.sock:
             try:

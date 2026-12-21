@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     b2_application_key: SecretStr | None = None
     b2_prefix: str = "clio/"
     transcription_enabled: bool = False
+    webhook_testing: bool = False
     webhooks_enabled: bool = False
     webhook_encryption_key: SecretStr | None = None
     webhook_allowed_hosts: list[str] = Field(default_factory=list)
@@ -32,6 +33,8 @@ class Settings(BaseSettings):
         from urllib.parse import urlsplit
 
         for host in self.webhook_allowed_hosts:
+            if host == "::1":
+                continue
             parsed = urlsplit("https://" + host)
             if not host or parsed.hostname != host or parsed.netloc != host or parsed.path or "*" in host:
                 raise ValueError("Webhook hosts must be lowercase exact hostnames without ports")

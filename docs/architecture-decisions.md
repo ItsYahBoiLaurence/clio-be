@@ -225,3 +225,11 @@ For each discussed topic, add an entry with these fields:
 
 Update the index when an entry changes status. Update `AGENTS.md` when an accepted
 choice resolves an item listed there as open; do not overwrite unrelated guidance.
+
+## Local webhook testing (2026-12-17)
+
+User approved the WEBHOOK_TESTING plan. Implemented an off-by-default backend
+flag permitting exact-allowlisted loopback and Docker-host callbacks with HTTP
+and custom ports. Public callbacks retain existing DNS/pinning/TLS rules.
+Options expose the flag to frontend validation; every delivery rechecks current
+policy. No schema changes or synthetic-event endpoint. See webhook guides.

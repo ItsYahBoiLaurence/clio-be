@@ -172,3 +172,48 @@ distinct scenarios). This includes a real loopback HTTPS receiver with a tempora
 test certificate, signature verification, concurrent registrations and seven-way
 fan-out. The test simulates public routing locally and uses an authentication
 override; it does not establish live Clerk sign-in or external callback delivery.
+
+## Local webhook testing
+
+Set backend `WEBHOOK_TESTING=on` to permit allowlisted localhost, loopback IP
+literals and `host.docker.internal` callbacks over HTTP/HTTPS with custom ports.
+The default is `off`; `true`/`false` are also accepted. Public callbacks retain
+HTTPS port 443, public DNS validation and IP pinning in either mode. Local HTTPS
+still verifies certificates. No migration is required. Registration still performs
+no DNS lookup or receiver request; every delivery uses the current policy.
+
+Example backend `.env` additions (preserve your existing encryption key):
+
+```dotenv
+WEBHOOKS_ENABLED=true
+WEBHOOK_TESTING=on
+WEBHOOK_ALLOWED_HOSTS=["localhost","127.0.0.1","host.docker.internal"]
+```
+
+Recreate containers from `clio-be` with `docker compose up -d --build` so API and
+worker load the settings. `WEBHOOK_TESTING` does not itself enable webhooks or
+remove the encryption-key/allowlist requirements. For IPv6 loopback, add bare
+`::1` to the allowlist and use brackets in URLs.
+
+1. Sign in and register `http://host.docker.internal:9000/webhooks/clio` on the
+   Webhooks page. Docker's localhost refers to the API container. With a native
+   backend, register `http://localhost:9000/webhooks/clio` instead.
+2. Save the returned signing secret privately. In a separate PowerShell terminal
+   in `clio-be`, set `$env:WEBHOOK_RECEIVER_SECRET` to that secret, then run
+   `.\venv\Scripts\python.exe scripts/webhook_receiver.py --bind 0.0.0.0`.
+   Bind to `127.0.0.1` instead when using a native backend. Permit Docker access
+   through the host firewall if required. The receiver uses port 9000 by default.
+3. Upload a short recording and let transcription reach Ready (requires working
+   transcription/provider configuration), or explicitly start an eligible saved
+   recording. Register before it reaches Ready: there is no historical backfill.
+4. Confirm the receiver prints the verified event and delivery history shows
+   Delivered / HTTP 204. Invalid signatures receive HTTP 400. The receiver prints
+   events only, never the secret, and is a development aid without persistent deduplication.
+5. Stop the receiver and trigger another Ready event to observe retries. Restart
+   it to receive the pending retry; use Retry delivery if attempts are exhausted.
+
+Turn `WEBHOOK_TESTING=off` and recreate containers to restore the standard policy.
+Previously saved local HTTP callbacks are then rejected on delivery. Disable local
+subscriptions when finished. Authentication, signing, retry and ownership rules
+are identical in both modes. The options API adds `testing: boolean`; older
+responses without it are treated as testing disabled by the frontend.

@@ -22,6 +22,65 @@ REAL_RESOLVE_ADDRESSES = webhooks.resolve_addresses
 
 
 class WebhookTests(unittest.TestCase):
+    def test_local_testing_policy_and_switch_off(self):
+        self.settings.webhook_testing = True
+        self.settings.webhook_allowed_hosts += ["localhost", "127.0.0.1", "::1", "host.docker.internal", "10.0.0.1"]
+        for host in ("localhost", "127.0.0.1", "[::1]", "host.docker.internal"):
+            with self.subTest(host=host):
+                webhooks.destination(f"http://{host}:9000/hook", resolve=False)
+        for url in ("http://10.0.0.1:9000/", "http://receiver.example:9000/", "http://evil.example/", "http://localhost:0/", "http://localhost/#fragment"):
+            with self.assertRaises(ValueError):
+                webhooks.destination(url, resolve=False)
+        with patch("app.webhooks.resolve_addresses", return_value={"10.0.0.2"}):
+            self.assertEqual(webhooks.destination("http://host.docker.internal:9000/")[1], "10.0.0.2")
+            with self.assertRaises(ValueError):
+                webhooks.destination("https://receiver.example/")
+        self.settings.webhook_testing = False
+        with self.assertRaises(ValueError):
+            webhooks.destination("http://localhost:9000/")
+
+    def test_local_http_delivery_with_real_signature_verification(self):
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from scripts.webhook_receiver import verify
+        self.settings.webhook_testing = True
+        self.settings.webhook_allowed_hosts.append("127.0.0.1")
+        received = []
+        secret = None
+        class Receiver(BaseHTTPRequestHandler):
+            def do_POST(handler):
+                received.append(verify(secret, handler.headers, handler.rfile.read(int(handler.headers["Content-Length"]))))
+                handler.send_response(204)
+                handler.end_headers()
+            def log_message(self, *args):
+                pass
+        server = HTTPServer(("127.0.0.1", 0), Receiver)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with TestClient(self.app) as client:
+                result = client.post("/webhooks/subscriptions", json={"event_type": webhooks.EVENT_TYPE, "callback_url": f"http://127.0.0.1:{server.server_port}/hook"})
+                self.assertEqual(result.status_code, 201)
+                secret = result.json()["signing_secret"]
+                self.assertTrue(client.get("/webhooks/options").json()["testing"])
+                self.ready()
+            with patch("app.webhooks.resolve_addresses", wraps=REAL_RESOLVE_ADDRESSES):
+                webhooks.deliver(webhooks.claim())
+            self.assertEqual(len(received), 1)
+            with self.db.connect() as conn:
+                self.assertEqual(conn.execute(select(webhooks.deliveries.c.status)).scalar_one(), "Delivered")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+    def test_testing_setting_boolean_values(self):
+        for value, expected in (("on", True), ("off", False), ("true", True), ("false", False)):
+            settings = Settings(_env_file=None, clerk_secret_key="test", clerk_issuer_url="https://clerk.example", clerk_authorized_parties=["http://localhost:5173"], webhook_testing=value)
+            self.assertEqual(settings.webhook_testing, expected)
+        settings = Settings(_env_file=None, clerk_secret_key="test", clerk_issuer_url="https://clerk.example", clerk_authorized_parties=["http://localhost:5173"], webhook_allowed_hosts=["::1"], webhook_testing=False)
+        self.assertFalse(settings.webhook_testing)
+
     def test_register_and_reactivate_do_not_resolve_or_contact_future_callback(self):
         with patch("app.webhooks.resolve_addresses", side_effect=webhooks.CallbackDNSUnavailable()) as resolver, patch("app.webhooks.http.client.HTTPSConnection") as connection, TestClient(self.app) as client:
             first = self.register(client)
