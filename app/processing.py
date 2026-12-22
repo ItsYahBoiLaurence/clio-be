@@ -135,6 +135,8 @@ def claim(run_id=None):
             p = dict(run["payload"])
             p["error"] = "Processing repeatedly stopped before completion. Retry to resume completed chunks."
             conn.execute(update(runs).where(runs.c.id == run["id"]).values(status="Failed", payload=p, updated_at=at, lease_until=None))
+            if run["source"].get("provider") == "fathom" and not run["source"].get("key"):
+                conn.execute(update(uploads.submissions).where(uploads.submissions.c.id == run["submission_id"]).values(status="ImportFailed"))
             return None
         token = str(uuid.uuid4())
         conn.execute(update(runs).where(runs.c.id == run["id"]).values(status="Processing", token=token, lease_until=at + timedelta(seconds=90), updated_at=at, attempts=run["attempts"] + 1))
@@ -146,6 +148,10 @@ def checkpoint(run, **values):
         changed = conn.execute(update(runs).where(runs.c.id == run["id"], runs.c.token == run["token"], runs.c.status == "Processing", runs.c.lease_until > uploads.now()).values(updated_at=uploads.now(), **values))
         if changed.rowcount != 1:
             raise RuntimeError("Processing lease lost")
+        if values.get("status") == "Failed":
+            source = conn.execute(select(runs.c.source).where(runs.c.id == run["id"])).scalar_one()
+            if source.get("provider") == "fathom" and not source.get("key"):
+                conn.execute(update(uploads.submissions).where(uploads.submissions.c.id == run["submission_id"]).values(status="ImportFailed"))
         if values.get("status") == "Ready":
             from app.webhooks import record_ready
             completed = conn.execute(select(runs).where(runs.c.id == run["id"])).mappings().one()

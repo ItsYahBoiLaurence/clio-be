@@ -34,6 +34,8 @@ class FathomWebhookTests(unittest.TestCase):
         for target in ("app.main.get_settings", "app.cors.get_settings", "app.fathom.get_settings"):
             self.enterContext(patch(target, return_value=self.config))
         self.log = self.enterContext(patch("app.fathom.logger"))
+        self.receipt = {"submission_id": "submission", "run_id": "run"}
+        self.accept = self.enterContext(patch("app.fathom.accept", return_value=self.receipt))
         self.effects = [self.enterContext(patch(target)) for target in (
             "app.uploads.engine", "app.uploads.storage", "app.processing.enqueue",
             "app.auth.authenticate_request_async",
@@ -51,20 +53,21 @@ class FathomWebhookTests(unittest.TestCase):
         return {"webhook-id": webhook_id, "webhook-timestamp": timestamp,
                 "webhook-signature": "v1," + signature, "Content-Type": "application/json"}
 
-    def test_verified_raw_utf8_payload_is_logged_and_acknowledged(self):
+    def test_verified_raw_utf8_payload_is_committed_and_acknowledged_without_logging_content(self):
         body = ('{ "title": "Kumusta, José", "transcript": [{"text":"Hello\\nworld"}], '
                 '"future_field": {"anything": true} }').encode()
         headers = self.headers(body)
         headers.update({"Authorization": "Bearer do-not-log", "X-Api-Key": "do-not-log-either"})
         response = self.client.post(self.path, content=body, headers=headers)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"status": "received"})
+        self.assertEqual(response.json(), {"status": "received", **self.receipt})
+        self.accept.assert_called_once_with(json.loads(body), "msg_fathom_test")
         self.log.info.assert_called_once()
-        message, webhook_id, payload = self.log.info.call_args.args
-        self.assertIn("Fathom webhook received", message)
+        message, webhook_id, sid, rid = self.log.info.call_args.args
+        self.assertIn("Fathom meeting accepted", message)
         self.assertEqual(json.loads(webhook_id), "msg_fathom_test")
-        self.assertEqual(json.loads(payload), json.loads(body))
-        self.assertNotIn("\n", payload)
+        self.assertEqual((sid, rid), ("submission", "run"))
+        self.assertNotIn("transcript", str(self.log.mock_calls))
         self.assertNotIn("do-not-log", str(self.log.mock_calls))
         self.assertNotIn(self.secret, str(self.log.mock_calls))
 
@@ -122,7 +125,7 @@ class FathomWebhookTests(unittest.TestCase):
         self.assertEqual(self.client.post(self.path, content=body, headers=headers).status_code, 200)
 
     def test_signed_invalid_json_utf8_and_non_objects_are_rejected_without_logging(self):
-        for body in (b"not-json", b"{", b'"text"', b"[]", b"null", b"true", b"42", b'{"x":"\xff"}'):
+        for body in (b"not-json", b"{", b'"text"', b"[]", b"null", b"true", b"42", b'{"x":"\xff"}', b'{"x":NaN}'):
             with self.subTest(body=body):
                 response = self.client.post(self.path, content=body, headers=self.headers(body))
                 self.assertEqual(response.status_code, 400)
@@ -141,12 +144,21 @@ class FathomWebhookTests(unittest.TestCase):
         self.config.fathom_webhook_max_bytes = len(body)
         self.assertEqual(self.client.post(self.path, content=body, headers=self.headers(body)).status_code, 200)
 
-    def test_retry_is_logged_again_without_durable_deduplication(self):
+    def test_retries_acknowledge_the_committed_receipt(self):
         body = b"{}"
         headers = self.headers(body)
         for _ in range(2):
             self.assertEqual(self.client.post(self.path, content=body, headers=headers).status_code, 200)
         self.assertEqual(self.log.info.call_count, 2)
+
+    def test_commit_failure_is_not_acknowledged(self):
+        from sqlalchemy.exc import OperationalError
+        self.accept.side_effect = OperationalError("commit", {}, Exception("private database error"))
+        body = b"{}"
+        response = self.client.post(self.path, content=body, headers=self.headers(body))
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("private database error", response.text)
+        self.log.info.assert_not_called()
 
     def test_configuration_is_optional_validated_and_masks_secret(self):
         self.assertIsNone(self.settings().fathom_webhook_secret)

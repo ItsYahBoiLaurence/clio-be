@@ -1,4 +1,4 @@
-"""Temporary Fathom intake: authenticate and log meeting JSON only."""
+"""Signed Fathom intake; acknowledge only after durable meeting/job creation."""
 import base64
 import hashlib
 import hmac
@@ -9,8 +9,10 @@ from collections.abc import Mapping
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from app.config import get_settings
+from app.fathom_ingestion import accept
 
 
 router = APIRouter(prefix="/integrations/fathom", tags=["Fathom"])
@@ -20,6 +22,8 @@ logger = logging.getLogger("uvicorn.error.fathom")
 
 class FathomWebhookReceipt(BaseModel):
     status: str = "received"
+    submission_id: str
+    run_id: str
 
 
 def verify_signature(secret: str, headers: Mapping[str, str], body: bytes) -> str:
@@ -50,16 +54,18 @@ def verify_signature(secret: str, headers: Mapping[str, str], body: bytes) -> st
 @router.post(
     "/webhook",
     response_model=FathomWebhookReceipt,
-    summary="Verify and log a Fathom webhook for testing",
+    summary="Receive a Fathom meeting for recording import and transcription",
     description=(
         "Requires Fathom's webhook-id, webhook-timestamp and webhook-signature headers. "
-        "Logs the complete verified JSON object; does not persist or process a recording."
+        "Commits a shared meeting and durable job before acknowledgement. "
+        "The worker saves the recording to B2 and runs Clio transcription."
     ),
     responses={
         400: {"description": "Body must be a UTF-8 JSON object"},
         401: {"description": "Missing, invalid or expired webhook signature"},
         413: {"description": "Body exceeds FATHOM_WEBHOOK_MAX_BYTES"},
-        503: {"description": "FATHOM_WEBHOOK_SECRET is not configured"},
+        422: {"description": "Required recording metadata is missing or invalid"},
+        503: {"description": "Ingestion configuration or infrastructure is unavailable"},
     },
 )
 async def receive_webhook(request: Request) -> FathomWebhookReceipt:
@@ -76,12 +82,15 @@ async def receive_webhook(request: Request) -> FathomWebhookReceipt:
         settings.fathom_webhook_secret.get_secret_value(), request.headers, bytes(body)
     )
     try:
-        payload = json.loads(body.decode("utf-8"))
+        def invalid_constant(value):
+            raise ValueError("Invalid JSON constant")
+        payload = json.loads(body.decode("utf-8"), parse_constant=invalid_constant)
     except (ValueError, UnicodeDecodeError, RecursionError):
         raise HTTPException(400, "Fathom webhook body must be a UTF-8 JSON object") from None
     if not isinstance(payload, dict):
         raise HTTPException(400, "Fathom webhook body must be a UTF-8 JSON object")
 
-    logger.info("Fathom webhook received webhook_id=%s payload=%s",
-                json.dumps(webhook_id), json.dumps(payload, separators=(",", ":")))
-    return FathomWebhookReceipt()
+    receipt = await run_in_threadpool(accept, payload, webhook_id)
+    logger.info("Fathom meeting accepted webhook_id=%s submission_id=%s run_id=%s",
+                json.dumps(webhook_id), receipt["submission_id"], receipt["run_id"])
+    return FathomWebhookReceipt(**receipt)

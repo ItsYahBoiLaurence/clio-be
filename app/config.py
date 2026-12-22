@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     webhook_max_attempts: int = Field(default=5, ge=1, le=20)
     fathom_webhook_secret: SecretStr | None = None
     fathom_webhook_max_bytes: int = Field(default=10_485_760, gt=0)
+    fathom_api_key: SecretStr | None = None
+    fathom_download_wait_seconds: int = Field(default=1800, ge=60, le=86400)
+    fathom_media_timeout_seconds: int = Field(default=1800, ge=30, le=7200)
 
     @field_validator("fathom_webhook_secret")
     @classmethod

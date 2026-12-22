@@ -78,3 +78,13 @@ payload. Repeated creation requests reused the submission ID. Only the test's ow
 records and stored object versions were removed afterward. These checks verify
 the upload protocol, not video decoding or a real Clerk session. An actual
 invited-account browser smoke test remains separate.
+
+## Fathom source extension (2026-12-22)
+
+Shared Fathom recordings reuse the existing submissions, transcription runs and
+outbox, with no schema change. Public submission responses add `source` (upload
+or fathom) and nullable `source_recording_id`. Fathom imports use Importing /
+ImportFailed states and size zero until the actual original is stored. Existing
+browser upload creation, limits, statuses and expiry behavior are unchanged.
+All uploads uses the existing `scope=all` permission. See
+[Fathom ingestion](fathom-webhooks.md) for the source-specific contract.

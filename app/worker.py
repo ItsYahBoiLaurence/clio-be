@@ -48,7 +48,6 @@ def execute(run, adapter):
     thread = threading.Thread(target=heartbeat, daemon=True)
     thread.start()
     p = dict(run["payload"])
-    s3 = uploads.storage()
     source = run["source"]
     bucket = source["bucket"]
 
@@ -61,10 +60,17 @@ def execute(run, adapter):
         s3.put_object(Bucket=bucket, Key=key, Body=value, ContentType=content_type)
 
     try:
+        s3 = uploads.storage()
         configuration = getattr(adapter, "configuration", {"provider": adapter.name, "model": adapter.model})
         if p.get("configuration") != configuration and p.get("chunks"):
             raise PermanentProviderError("Provider settings changed. Restore the original settings to resume this recording.")
         p["configuration"] = configuration
+        if source.get("provider") == "fathom" and not source.get("key"):
+            from app.fathom_ingestion import prepare
+            with tempfile.TemporaryDirectory(prefix="clio-fathom-") as directory:
+                source = prepare(run, p, s3, Path(directory), save)
+            if source is None:
+                return  # Generation is pending; PostgreSQL schedules the next poll.
         save("Downloading")
         with tempfile.TemporaryDirectory(prefix="clio-audio-") as directory:
             path = Path(directory)
@@ -159,7 +165,8 @@ def execute(run, adapter):
     except Exception as exc:
         provider_failure = isinstance(exc, PermanentProviderError)
         permanent = provider_failure or isinstance(exc, (PermanentMediaError, subprocess.CalledProcessError))
-        p["error"] = str(exc) if provider_failure else "The media could not be decoded or has no audio." if permanent else "Transcription could not finish. Completed chunks have been preserved."
+        importing = source is None or not source.get("key")
+        p["error"] = str(exc) if provider_failure else "The media could not be decoded or has no audio." if permanent else "Fathom recording import could not finish. An operator can retry if it fails." if importing else "Transcription could not finish. Completed chunks have been preserved."
         terminal = permanent or run["attempts"] >= 3
         delay = max(30 * 2 ** min(run["attempts"] - 1, 6) + random.uniform(0, 10), getattr(exc, "retry_after", 0))
         try:

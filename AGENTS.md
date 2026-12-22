@@ -1,9 +1,20 @@
 # Clio backend guidance
 
-Fathom intake update (2026-12-22): `POST /integrations/fathom/webhook` verifies
-Fathom signatures and logs accepted JSON only. A private FATHOM_WEBHOOK_SECRET
-enables it; blank/missing disables it. No submissions, storage, processing or
-Fathom API calls occur. See `docs/fathom-webhooks.md`; live delivery is unverified.
+Fathom ingestion update (2026-12-22): signed receipt commits a shared
+`integration:fathom` submission and audio-v1 run/outbox, unique per recording ID.
+The worker requests/downloads the original via Fathom's API, preserves it and
+meeting JSON in B2, then runs the shared MAI pipeline. Importing/ImportFailed are
+submission states; Saved still means stored original, Ready means final transcript.
+Requires FATHOM_WEBHOOK_SECRET/FATHOM_API_KEY and enabled configured transcription;
+deploy API and worker together. Shared reads appear in frontend All uploads;
+Failed retries use `python -m app.fathom_ingestion retry <recording_id>`.
+See `docs/fathom-webhooks.md`. Live delivery of the earlier logging receiver was
+confirmed; the new ingestion flow is tested in isolation, not live-verified.
+
+Production deployment operations (2026-12-22): see `docs/deployment.md` for the
+operator-supplied server layout and commands. Project `clio-production` uses both
+Compose files and a tagged release image; Nginx forwards to host port 8001.
+Default Compose commands select the separate development stack on port 8000.
 
 Integration read update (2026-12-16): `/integrations/transcripts/{transcript_id}`
 and `/access` support subscription-scoped hashed API keys. Owner-controlled keys
@@ -167,7 +178,10 @@ Keep these open until explicitly resolved and recorded:
 - Supported document formats, file-count/size limits, and scanned-document handling.
 - Video-form metadata, attachment count, typical duration, and maximum file size.
 - API paths, methods, schemas, status model, and error contracts.
-- Fathom trigger, media retrieval mechanism, and use of existing transcripts.
+- Fathom trigger/media/transcript choices are resolved by the 2026-12-22 ingestion
+  update: signed ready webhook, official download API, preserve original and run
+  MAI again; shared integration ownership. See the Fathom guide for remaining live
+  verification and supported formats.
 - Automatic publishing versus review/editing before publishing.
 
 Do not select PostgreSQL, SQLite, Redis, Celery, or other technologies and describe

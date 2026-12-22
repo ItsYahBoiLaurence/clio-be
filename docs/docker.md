@@ -1,5 +1,18 @@
 # Backend development with Docker Compose
 
+Fathom ingestion uses the same API/Redis/worker services. Configure
+FATHOM_WEBHOOK_SECRET/FATHOM_API_KEY and enabled MAI transcription in the backend
+environment, then rebuild/recreate both API and worker. No new service or schema
+change is needed. See [Fathom ingestion](fathom-webhooks.md).
+
+The [Fathom execution architecture](fathom-architecture.md) explains how FastAPI's
+thread-pool receipt, API dispatcher and separate Celery worker cooperate, including
+the shared media pipeline, concurrency and recovery decisions.
+
+For the deployed Linux server, use the [production deployment runbook](deployment.md).
+It records project `clio-production`, both Compose files, release images and
+Nginx's upstream on host port 8001. Commands below select the development stack.
+
 Optional webhook delivery uses the API's independent dispatch loop and PostgreSQL;
 no additional container or broker is needed. The initializer also registers the
 additive webhook tables. Disabled by default; configure the same encryption key,

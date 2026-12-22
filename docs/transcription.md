@@ -1,5 +1,14 @@
 # Recording transcription foundation
 
+Fathom ingestion update (2026-12-22): accepted Fathom meetings now enter the same
+audio-v1 run/outbox and worker. Before audio extraction, a lease-owning worker
+downloads and preserves the original and source JSON in B2, then atomically marks
+the shared submission Saved and publishes the B2 source snapshot. Until then,
+submission status is Importing (or ImportFailed after terminal failure), with
+unknown size zero and no original download. The normal MAI/artifact/Ready path
+continues after storage. This is an exception to the uploaded-video Saved-to-run
+handoff described below. See [Fathom setup and recovery](fathom-webhooks.md).
+
 Optional transcript-ready broadcasts are implemented separately from Celery job
 dispatch. With webhooks enabled, final Ready atomically records an event and
 per-subscriber deliveries after artifact storage. They contain application IDs,
@@ -16,8 +25,8 @@ Implemented 2026-12-16, including the OpenRouter MAI adapter. English/Filipino
 meetings use automatic language detection and clean transcription by default.
 A real five-second synthetic English sample returned correct text, speaker labels,
 word timestamps, generation ID and usage. Filipino/mixed-language quality and
-authenticated browser uploads remain unverified. MoM generation, Drive, document
-extraction and Fathom remain later phases.
+authenticated browser uploads remain unverified. MoM generation, Drive and document
+extraction remain later phases; Fathom ingestion is implemented as described above.
 
 ## Setup and activation
 

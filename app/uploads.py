@@ -121,6 +121,8 @@ def public(row):
     p = row["payload"]
     return {"id": row["id"], "uploader_id": row["owner"], "kind": row["kind"], "status": row["status"],
             "created_at": row["created_at"].isoformat(), "title": p["title"],
+            "source": p.get("source", "upload"),
+            "source_recording_id": p.get("fathom", {}).get("recording_id"),
             "description": p.get("description"), "captured_on": p.get("captured_on"),
             "files": [{k: f[k] for k in ("id", "filename", "size_bytes", "stored")} for f in p["files"]]}
 
@@ -303,7 +305,7 @@ def access(sid: str, fid: str, user: CurrentUser, download: bool = True):
                   "ResponseContentDisposition": ("attachment" if download else "inline") + "; filename*=UTF-8''" + quote(f["filename"], safe="")}
         # Text and browser-supported media can open safely; Office files use download.
         ext = f["filename"].rsplit(".", 1)[-1].lower()
-        params["ResponseContentType"] = {"pdf": "application/pdf", "mp4": "video/mp4", "mov": "video/quicktime", "webm": "video/webm", "txt": "text/plain", "md": "text/plain", "csv": "text/plain"}.get(ext, "application/octet-stream")
+        params["ResponseContentType"] = {"pdf": "application/pdf", "mp4": "video/mp4", "mov": "video/quicktime", "webm": "video/webm", "mp3": "audio/mpeg", "m4a": "audio/mp4", "wav": "audio/wav", "ogg": "audio/ogg", "txt": "text/plain", "md": "text/plain", "csv": "text/plain"}.get(ext, "application/octet-stream")
         if f.get("version_id"):
             params["VersionId"] = f["version_id"]
         return {"url": storage().generate_presigned_url("get_object", Params=params, ExpiresIn=300)}

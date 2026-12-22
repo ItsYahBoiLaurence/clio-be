@@ -1,8 +1,61 @@
 # Clio architecture decision record
 
+## Fathom recording ingestion and shared ownership (2026-12-22)
+
+- **Status:** Accepted through the user's feature request and explicit choices:
+  run MAI on the recording again, preserve the original in B2, and use a shared
+  Fathom integration visible in All uploads. Supersedes the logging-only receiver.
+- **Contract:** Keep the signed webhook route and five-minute verification. Commit
+  one `integration:fathom` submission, audio-v1 run and outbox entry per recording
+  ID before 200; the existing owner/request-key constraint deduplicates concurrent
+  and repeated events. The first payload is retained without replacing metadata
+  or resetting Failed work on duplicates. No new tables/dependencies are needed.
+- **Execution and rationale:** Receipt persistence runs in FastAPI's thread pool;
+  its background dispatcher publishes run IDs through Redis. A separate Celery
+  worker owns recording downloads, B2 import, FFmpeg and MAI orchestration. This
+  keeps long media operations outside the webhook response and reuses existing
+  PostgreSQL leases/checkpoints/recovery. Pending Fathom generation reschedules
+  the job and releases the worker slot.
+- **Implementation choices:** Fathom's documented download request/status API
+  supplies a real file URL. Poll through existing job leases/recovery; stream and
+  bound media, pin public HTTPS destinations, save claim-specific original/JSON
+  objects, then atomically publish Saved plus source version/ETag under the lease.
+  Continue through the existing MAI worker, transcript artifacts and Ready event
+  transaction. The Fathom transcript remains source metadata only.
+- **Tradeoffs:** One recording task per configured worker, with at most two MAI
+  chunk requests at once. Reusing the stored-source pipeline adds a B2 download
+  after importing the original. External requests execute at least once, so an
+  uncertain response can repeat a provider call; lost claims may leave orphaned
+  objects. See [execution architecture](fathom-architecture.md) for the sequence,
+  ownership boundaries, decision rationale and recovery guarantees.
+- **Ownership/operations:** Existing authenticated all-submission reads expose
+  shared imports; browser mutation stays uploader-only. Failed shared work has an
+  operator CLI retry, preserving stored originals/chunks. Importing/ImportFailed
+  are additive string states; file size zero means unknown only before import.
+  API/worker need the Fathom key and the same new release. No past log backfill.
+- **Verification limits:** Signed intake, mocked API/B2/MAI worker flow, failures,
+  recovery, final reads/events and frontend contract checks are covered locally.
+  Real Fathom download, storage and representative transcription still need a live
+  smoke test; earlier live delivery only established the old receiver. See
+  [Fathom setup](fathom-webhooks.md) for configuration and official API references.
+
+## Production deployment operations recorded (2026-12-22)
+
+Operational observations from the user's server output/configuration: production
+is Compose project `clio-production`, using `compose.yaml` plus a server-managed
+`compose.production.yaml`, with `CLIO_RELEASE` image tags and host port 8001.
+Host Nginx forwards `clio-api.ourwebtesting.xyz` to that production port. A
+separate development project uses port 8000 and a mounted source tree. These
+are recorded deployment facts, not new infrastructure selections made by this
+documentation task. See [deployment runbook](deployment.md) for release,
+environment-update, verification and rollback procedures. The user requested
+the runbook after confirming working Fathom delivery.
+
 ## Fathom webhook logging receiver (2026-12-22)
 
-- **Status:** Accepted for temporary testing; live Fathom delivery remains unverified.
+- **Status:** Superseded by Fathom recording ingestion above. Accepted for temporary
+  testing; the operator confirmed working live
+  Fathom delivery on 2026-12-22 after updating the production image.
 - **Source:** User requested a backend webhook to receive and log Fathom data,
   with no further action, and stated that they have its webhook secret/API key.
 - **Decision:** Add `POST /integrations/fathom/webhook`, authenticated using
@@ -15,8 +68,8 @@
   The configurable body cap defaults to 10 MiB. Repeated deliveries log again;
   there is no durable deduplication in this temporary receiver. The frontend and
   outgoing Clio webhooks are independent of this entry point.
-- **Open follow-up:** Live callback setup and eventual ingestion/media retrieval
-  and processing decisions remain open. See [receiver setup](fathom-webhooks.md).
+- **Follow-up:** Ingestion/media/processing choices were resolved by the recording
+  ingestion entry above. See [current setup](fathom-webhooks.md).
 
 ## Scoped integration transcript retrieval (2026-12-16)
 
@@ -115,7 +168,7 @@ These observations do not select permanent tooling or settle any open design.
 | --- | --- | --- |
 | 01 - User authentication | Partial | Clerk, invite-only admission, explicit route/router protection, and expiry-based verification selected and implemented. Sign-in methods and administration remain open. |
 | 02-13 - Remaining ingestion MVP decisions | Open | See checklist; no selections approved. |
-| 14-15 - Fathom integration | Partial | Official docs verified; signed logging-only receiver implemented for testing. Media retrieval and ingestion remain open. |
+| 14-15 - Fathom integration | Accepted | Signed durable intake, official media download, B2 preservation, MAI transcription and shared ownership implemented; live ingestion verification pending. |
 | 16-22 - Processing and delivery | Open / later stage | Deferred from ingestion implementation. |
 
 Split grouped index rows into individual entries as topics are discussed. Use
