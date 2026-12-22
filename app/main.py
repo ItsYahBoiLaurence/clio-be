@@ -15,6 +15,7 @@ from app.uploads import router, cleanup_expired
 from app.processing import router as processing_router
 from app.webhooks import router as webhook_router
 from app.integration_transcripts import router as integration_router
+from app.fathom import router as fathom_router
 
 
 async def maintain_uploads():
@@ -91,6 +92,7 @@ def create_app() -> FastAPI:
     app.include_router(processing_router)
     app.include_router(webhook_router)
     app.include_router(integration_router)
+    app.include_router(fathom_router)
 
     async def infrastructure_unavailable(request, exc):
         route = request.scope.get("route")

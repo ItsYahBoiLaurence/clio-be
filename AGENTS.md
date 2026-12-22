@@ -1,5 +1,10 @@
 # Clio backend guidance
 
+Fathom intake update (2026-12-22): `POST /integrations/fathom/webhook` verifies
+Fathom signatures and logs accepted JSON only. A private FATHOM_WEBHOOK_SECRET
+enables it; blank/missing disables it. No submissions, storage, processing or
+Fathom API calls occur. See `docs/fathom-webhooks.md`; live delivery is unverified.
+
 Integration read update (2026-12-16): `/integrations/transcripts/{transcript_id}`
 and `/access` support subscription-scoped hashed API keys. Owner-controlled keys
 read only assigned Ready transcripts, independently of dispatch enablement.

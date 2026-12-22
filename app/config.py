@@ -26,6 +26,24 @@ class Settings(BaseSettings):
     webhook_allowed_hosts: list[str] = Field(default_factory=list)
     webhook_timeout_seconds: int = Field(default=10, ge=1, le=30)
     webhook_max_attempts: int = Field(default=5, ge=1, le=20)
+    fathom_webhook_secret: SecretStr | None = None
+    fathom_webhook_max_bytes: int = Field(default=10_485_760, gt=0)
+
+    @field_validator("fathom_webhook_secret")
+    @classmethod
+    def validate_fathom_secret(cls, value: SecretStr | None) -> SecretStr | None:
+        import base64
+        import binascii
+
+        if value is None or not value.get_secret_value().strip():
+            return None
+        secret = value.get_secret_value().strip()
+        try:
+            if not secret.startswith("whsec_") or not base64.b64decode(secret[6:], validate=True):
+                raise ValueError
+        except (ValueError, binascii.Error):
+            raise ValueError("Fathom webhook secret must use Fathom's signing-key format") from None
+        return SecretStr(secret)
 
     @model_validator(mode="after")
     def validate_webhooks(self):

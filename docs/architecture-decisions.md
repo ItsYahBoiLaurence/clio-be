@@ -1,5 +1,23 @@
 # Clio architecture decision record
 
+## Fathom webhook logging receiver (2026-12-22)
+
+- **Status:** Accepted for temporary testing; live Fathom delivery remains unverified.
+- **Source:** User requested a backend webhook to receive and log Fathom data,
+  with no further action, and stated that they have its webhook secret/API key.
+- **Decision:** Add `POST /integrations/fathom/webhook`, authenticated using
+  Fathom's documented Standard Webhooks signature and five-minute timestamp
+  tolerance. A missing/blank `FATHOM_WEBHOOK_SECRET` disables receipt. Accepted
+  JSON objects are logged in full and acknowledged with `200`; no persistence,
+  downloads, or processing is started. API keys are not needed by the receiver.
+- **Implementation details:** Existing Python cryptographic primitives implement
+  the documented verification format without dependencies or schema changes.
+  The configurable body cap defaults to 10 MiB. Repeated deliveries log again;
+  there is no durable deduplication in this temporary receiver. The frontend and
+  outgoing Clio webhooks are independent of this entry point.
+- **Open follow-up:** Live callback setup and eventual ingestion/media retrieval
+  and processing decisions remain open. See [receiver setup](fathom-webhooks.md).
+
 ## Scoped integration transcript retrieval (2026-12-16)
 
 Accepted through the user's approved retrieval plan and implementation request:
@@ -97,7 +115,7 @@ These observations do not select permanent tooling or settle any open design.
 | --- | --- | --- |
 | 01 - User authentication | Partial | Clerk, invite-only admission, explicit route/router protection, and expiry-based verification selected and implemented. Sign-in methods and administration remain open. |
 | 02-13 - Remaining ingestion MVP decisions | Open | See checklist; no selections approved. |
-| 14-15 - Fathom integration | Open | Requires verification of current official documentation. |
+| 14-15 - Fathom integration | Partial | Official docs verified; signed logging-only receiver implemented for testing. Media retrieval and ingestion remain open. |
 | 16-22 - Processing and delivery | Open / later stage | Deferred from ingestion implementation. |
 
 Split grouped index rows into individual entries as topics are discussed. Use
